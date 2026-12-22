@@ -79,9 +79,13 @@ test("the workflow keeps every key in its place, and every action is pinned to a
   assert.doesNotMatch(jobs["mainnet-read-only"].match(/^\s{4}if:.*$/m)[0], /pull_request/);
   assert.doesNotMatch(jobs["mainnet-read-only"], /tier:/, "read-only on mainnet");
 
+  // The testnet facilitator key: only in the testnet job, never on a pull request.
+  assert.match(jobs.testnet, /github\.event_name != 'pull_request' && secrets\.OZ_TESTNET_API_KEY/);
+  assert.equal(workflow.match(/secrets\.OZ_TESTNET_API_KEY/g).length, 1);
+
   // No other secret.
   const secrets = new Set(workflow.match(/secrets\.[A-Z0-9_]+/g));
-  assert.deepEqual([...secrets].sort(), ["secrets.OZ_MAINNET_API_KEY", "secrets.WASIT_MAINNET_PAYER_SECRET", "secrets.WASIT_TESTNET_PAYER"]);
+  assert.deepEqual([...secrets].sort(), ["secrets.OZ_MAINNET_API_KEY", "secrets.OZ_TESTNET_API_KEY", "secrets.WASIT_MAINNET_PAYER_SECRET", "secrets.WASIT_TESTNET_PAYER"]);
 
   assert.match(workflow, /npm ci --ignore-scripts/);
   for (const [name, job] of Object.entries(jobs)) assert.match(job, /timeout-minutes:/, `${name} has a timeout`);
