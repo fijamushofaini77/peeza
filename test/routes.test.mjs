@@ -12,6 +12,16 @@ const USDC = {
   "stellar:pubnet": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
 };
 
+// Stand-in for Horizon, so the tests never leave this machine.
+const ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+const usdc = (extra = {}) => ({ asset_code: "USDC", asset_issuer: ISSUER, balance: "0.0000000", limit: "100.0000000", buying_liabilities: "0.0000000", is_authorized: true, ...extra });
+let horizon = () => Response.json({ balances: [usdc()] });
+const realFetch = globalThis.fetch;
+globalThis.fetch = (input, init) =>
+  String(input).startsWith("https://horizon") ? Promise.resolve(horizon()) : realFetch(input, init);
+const ADDRESS = Keypair.random().publicKey();
+const VALID = JSON.stringify({ address: ADDRESS });
+
 function standInFacilitator(network) {
   const calls = { verify: 0, settle: 0 };
   const payer = Keypair.random().publicKey();
@@ -79,19 +89,19 @@ for (const network of ["stellar:testnet", "stellar:pubnet"]) {
 
 test("a valid request with a payment is answered 200 and settled once", async () => {
   await withSeller("stellar:testnet", async ({ url, facilitator }) => {
-    const response = await pay(url, await challenge(url), JSON.stringify({ topic: "stellar" }));
+    const response = await pay(url, await challenge(url), VALID);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).topic, "stellar");
+    assert.equal((await response.json()).ready, true);
     assert.deepEqual(facilitator.calls, { verify: 1, settle: 1 });
   });
 });
 
 const refused = [
-  ["the reject case (no topic)", JSON.stringify({ note: "no topic here" }), "application/json", 400],
-  ["an empty topic", JSON.stringify({ topic: "  " }), "application/json", 400],
+  ["the reject case (not an address)", JSON.stringify({ address: "not-an-address" }), "application/json", 400],
+  ["a body without address", JSON.stringify({ note: "nothing" }), "application/json", 400],
   ["a body that is not JSON", "{not json", "application/json", 400],
-  ["a body over 16 KB", JSON.stringify({ topic: "x".repeat(17 * 1024) }), "application/json", 413],
-  ["a body that is not sent as JSON", "topic=stellar", "application/x-www-form-urlencoded", 400],
+  ["a body over 16 KB", JSON.stringify({ address: "x".repeat(17 * 1024) }), "application/json", 413],
+  ["a body that is not sent as JSON", "address=x", "application/x-www-form-urlencoded", 400],
 ];
 for (const [what, body, contentType, status] of refused) {
   test(`${what}: refused with ${status} after the payment is verified, and not settled`, async () => {
@@ -103,6 +113,46 @@ for (const [what, body, contentType, status] of refused) {
     });
   });
 }
+
+const verdicts = [
+  ["account_not_found", () => new Response("", { status: 404 })],
+  ["no_trustline", () => Response.json({ balances: [{ asset_type: "native", balance: "10.0000000" }] })],
+  ["no_trustline", () => Response.json({ balances: [usdc({ asset_issuer: Keypair.random().publicKey() })] })],
+  ["not_authorized", () => Response.json({ balances: [usdc({ is_authorized: false })] })],
+  ["limit_reached", () => Response.json({ balances: [usdc({ balance: "100.0000000" })] })],
+];
+for (const [reason, answer] of verdicts) {
+  test(`${reason}: answered 200 with ready false, and settled`, async () => {
+    const normal = horizon;
+    horizon = answer;
+    try {
+      await withSeller("stellar:testnet", async ({ url, facilitator }) => {
+        const response = await pay(url, await challenge(url), VALID);
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assert.equal(body.ready, false);
+        assert.equal(body.reason, reason);
+        assert.equal(facilitator.calls.settle, 1);
+      });
+    } finally {
+      horizon = normal;
+    }
+  });
+}
+
+test("when Horizon fails: 502, and not settled", async () => {
+  const normal = horizon;
+  horizon = () => new Response("", { status: 503 });
+  try {
+    await withSeller("stellar:testnet", async ({ url, facilitator }) => {
+      const response = await pay(url, await challenge(url), VALID);
+      assert.equal(response.status, 502);
+      assert.equal(facilitator.calls.settle, 0);
+    });
+  } finally {
+    horizon = normal;
+  }
+});
 
 test("without a payment, the paid route answers 402 and the facilitator is not asked to settle", async () => {
   await withSeller("stellar:testnet", async ({ url, facilitator }) => {
