@@ -71,6 +71,7 @@ jobs:
           tier: ${{ (github.event_name != 'pull_request' && secrets.WASIT_TESTNET_PAYER != '') && 'payment' || 'read-only' }}
         env:
           STELLAR_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.WASIT_TESTNET_PAYER || '' }}
+          OZ_API_KEY: ${{ github.event_name != 'pull_request' && secrets.OZ_TESTNET_API_KEY || '' }}
 
   mainnet-read-only:
     name: Wasit (mainnet, read-only)
