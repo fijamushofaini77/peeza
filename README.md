@@ -1,8 +1,8 @@
-# PayReady
+# Peeza
 
-**Can this Stellar address receive USDC right now?** PayReady answers that over [x402](https://developers.stellar.org/docs/build/agentic-payments/x402), for $0.01 USDC a call.
+**Can this Stellar address receive USDC right now?** Peeza answers that over [x402](https://developers.stellar.org/docs/build/agentic-payments/x402), for $0.01 USDC a call.
 
-A payment to an account that does not exist, or that has no USDC trustline, fails. An agent or a wallet can ask PayReady
+A payment to an account that does not exist, or that has no USDC trustline, fails. An agent or a wallet can ask Peeza
 before it pays.
 
 Built from [wasit-starter](https://github.com/wasit-labs/wasit-starter) and checked with

@@ -1,6 +1,6 @@
 # Wasit session notes (2026-12-22 UTC)
 
-Wasit 0.8.0 on macOS, with PayReady built from wasit-starter. An AI coding assistant helped write the code and read the
+Wasit 0.8.0 on macOS, with Peeza built from wasit-starter. An AI coding assistant helped write the code and read the
 errors. No key appears below.
 
 | Step | Command | Result |
